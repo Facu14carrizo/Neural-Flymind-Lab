@@ -13,6 +13,21 @@ export default function FlyCanvas({
   onUpdateCaretakerState,
 }) {
   const canvasRef = useRef(null);
+  const arenaRef = useRef({
+    leftInset: 0,
+    rightInset: 0,
+    topInset: 48,
+    bottomInset: 0,
+    availableWidth: 800,
+    availableHeight: 500,
+    cx: 400,
+    cy: 298,
+    dishRadius: 200,
+    minX: 30,
+    maxX: 770,
+    minY: 78,
+    maxY: 470,
+  });
 
   const simRef = useRef({
     fly: {
@@ -102,17 +117,89 @@ export default function FlyCanvas({
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
 
+    const computeArenaBounds = (width, height) => {
+      let leftInset = 0;
+      let rightInset = 0;
+      let topInset = 48;
+      let bottomInset = 0;
+
+      const leftDock = document.querySelector('.left-panel-dock');
+      if (leftDock && getComputedStyle(leftDock).display !== 'none') {
+        const rect = leftDock.getBoundingClientRect();
+        if (rect.width > 0 && rect.right > 0) leftInset = rect.right;
+      }
+
+      const rightDock = document.querySelector('.right-panel');
+      if (rightDock && getComputedStyle(rightDock).display !== 'none') {
+        const rect = rightDock.getBoundingClientRect();
+        if (rect.width > 0 && rect.left < width) rightInset = width - rect.left;
+      }
+
+      const toolbar = document.getElementById('toolbar');
+      if (toolbar && getComputedStyle(toolbar).display !== 'none') {
+        const rect = toolbar.getBoundingClientRect();
+        if (rect.height > 0) topInset = rect.bottom;
+      }
+
+      const bottomPanel = document.getElementById('left-panel');
+      if (bottomPanel && getComputedStyle(bottomPanel).display !== 'none') {
+        const rect = bottomPanel.getBoundingClientRect();
+        const isOnScreen = rect.left < width - 10 && rect.right > 10 && rect.top < height - 10;
+        const isBottomDocked = isOnScreen && rect.bottom >= height - 5 && rect.height < height * 0.5;
+        if (isBottomDocked) {
+          bottomInset = rect.height;
+        }
+      }
+
+      const availableWidth = Math.max(120, width - leftInset - rightInset);
+      const availableHeight = Math.max(120, height - topInset - bottomInset);
+      const cx = leftInset + availableWidth / 2;
+      const cy = topInset + availableHeight / 2;
+      const dishRadius = Math.max(50, Math.min(availableWidth, availableHeight) * 0.42);
+
+      const padX = Math.min(30, availableWidth * 0.12);
+      const padY = Math.min(30, availableHeight * 0.12);
+
+      return {
+        leftInset,
+        rightInset,
+        topInset,
+        bottomInset,
+        availableWidth,
+        availableHeight,
+        cx,
+        cy,
+        dishRadius,
+        minX: leftInset + padX,
+        maxX: width - rightInset - padX,
+        minY: topInset + padY,
+        maxY: height - bottomInset - padY,
+      };
+    };
+
+    let orientationTimer = null;
     const handleResize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      const arena = computeArenaBounds(canvas.width, canvas.height);
+      arenaRef.current = arena;
       const sim = simRef.current;
-      if (sim.fly.x === 0 || sim.fly.y === 0) {
-        sim.fly.x = canvas.width / 2;
-        sim.fly.y = (canvas.height - 180) / 2;
+      if (sim.fly.x === 0 || sim.fly.y === 0 || isNaN(sim.fly.x) || isNaN(sim.fly.y)) {
+        sim.fly.x = arena.cx;
+        sim.fly.y = arena.cy;
+      } else {
+        sim.fly.x = Math.max(arena.minX, Math.min(arena.maxX, sim.fly.x));
+        sim.fly.y = Math.max(arena.minY, Math.min(arena.maxY, sim.fly.y));
       }
+    };
+    const handleOrientationChange = () => {
+      handleResize();
+      clearTimeout(orientationTimer);
+      orientationTimer = setTimeout(handleResize, 150);
     };
     handleResize();
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleOrientationChange);
 
     if (!BRAIN.drives) {
       BRAIN.drives = { hunger: 0.1, fear: 0.0, fatigue: 0.1, curiosity: 0.5, groom: 0.0 };
@@ -275,15 +362,21 @@ export default function FlyCanvas({
       } else if (behavior.current === 'walk' || behavior.current === 'explore' || behavior.current === 'phototaxis' || behavior.current === 'idle') {
         const accumL = BRAIN.accumleft || 0;
         const accumR = BRAIN.accumright || 0;
-        const turn = (accumL - accumR) / 20;
-        fly.targetDir = fly.facingDir + Math.max(-0.12, Math.min(0.12, turn)) * Math.PI;
-        fly.targetSpeed = behavior.current === 'idle' ? 1.6 : 2.4;
-        fly.targetDir += (Math.random() - 0.5) * 0.28;
+        const turn = (accumL - accumR) / 40;
+
+        // Periodic smooth wander heading change (every ~1.2s instead of every frame)
+        if (!fly.wanderTimer || now > fly.wanderTimer) {
+          fly.wanderOffset = (Math.random() - 0.5) * 0.5;
+          fly.wanderTimer = now + 800 + Math.random() * 800;
+        }
+
+        fly.targetDir = normalizeAngle(fly.facingDir + Math.max(-0.08, Math.min(0.08, turn)) * Math.PI + (fly.wanderOffset || 0) * 0.15);
+        fly.targetSpeed = behavior.current === 'idle' ? 0.9 : 1.5;
 
         if (BRAIN.stimulate.foodNearby && nf) {
           const foodAngle = Math.atan2(nf.item.y - fly.y, nf.item.x - fly.x);
           fly.targetDir = foodAngle;
-          fly.targetSpeed = 2.6;
+          fly.targetSpeed = 1.8;
         }
       } else if (behavior.current === 'fly') {
         fly.targetDir = fly.facingDir + (Math.random() - 0.5) * 0.5;
@@ -327,21 +420,28 @@ export default function FlyCanvas({
       fly.speed += (fly.targetSpeed - fly.speed) * Math.min(1, 0.2 * dtScale);
 
       if (!isNaN(fly.facingDir) && !isNaN(fly.speed)) {
-        fly.x += Math.cos(fly.facingDir) * fly.speed * dtScale * 2.2;
-        fly.y += Math.sin(fly.facingDir) * fly.speed * dtScale * 2.2;
+        fly.x += Math.cos(fly.facingDir) * fly.speed * dtScale * 1.4;
+        fly.y += Math.sin(fly.facingDir) * fly.speed * dtScale * 1.4;
       }
 
-      // Screen boundaries (smooth bounce-back turn into canvas)
-      // Left panel: 300px, Right panel: 300px, Bottom panel: 180px
-      const minX = 320;
-      const maxX = canvas.width - 320;
-      const minY = 70;
-      const maxY = canvas.height - 210;
+      // Smooth arena boundary steering (steer inward before hitting edge)
+      const arena = arenaRef.current;
+      const { minX, maxX, minY, maxY } = arena;
 
-      if (fly.x < minX) { fly.x = minX; fly.targetDir = 0 + (Math.random() - 0.5) * 0.6; fly.facingDir = fly.targetDir; }
-      if (fly.x > maxX) { fly.x = maxX; fly.targetDir = Math.PI + (Math.random() - 0.5) * 0.6; fly.facingDir = fly.targetDir; }
-      if (fly.y < minY) { fly.y = minY; fly.targetDir = Math.PI / 2 + (Math.random() - 0.5) * 0.6; fly.facingDir = fly.targetDir; }
-      if (fly.y > maxY) { fly.y = maxY; fly.targetDir = -Math.PI / 2 + (Math.random() - 0.5) * 0.6; fly.facingDir = fly.targetDir; }
+      if (fly.x < minX) {
+        fly.targetDir = 0;
+      } else if (fly.x > maxX) {
+        fly.targetDir = Math.PI;
+      }
+      if (fly.y < minY) {
+        fly.targetDir = Math.PI / 2;
+      } else if (fly.y > maxY) {
+        fly.targetDir = -Math.PI / 2;
+      }
+
+      // Hard clamp to prevent crossing panels
+      fly.x = Math.max(minX - 10, Math.min(maxX + 10, fly.x));
+      fly.y = Math.max(minY - 10, Math.min(maxY + 10, fly.y));
 
       const targetWing = behavior.current === 'fly' || (behavior.current === 'startle' && behavior.startlePhase === 'burst') || BRAIN.stimulate.wind ? 1 : 0;
       anim.wingSpread += (targetWing - anim.wingSpread) * 0.15;
@@ -408,11 +508,7 @@ export default function FlyCanvas({
       }
 
       // Draw Petri Dish Arena Outer Glow Ring & Translucent Light Arena Field
-      const availableWidth = canvas.width - 600;
-      const availableHeight = canvas.height - 180;
-      const cx = 300 + availableWidth / 2;
-      const cy = availableHeight / 2;
-      const dishRadius = Math.min(availableWidth, availableHeight) * 0.42;
+      const { cx, cy, dishRadius } = arena;
 
       ctx.beginPath();
       ctx.arc(cx, cy, dishRadius, 0, Math.PI * 2);
@@ -525,10 +621,11 @@ export default function FlyCanvas({
       const feedingBobX = isEatingFood ? Math.cos(now * 0.02) * 1.2 : 0;
       const feedingBobY = isEatingFood ? Math.sin(now * 0.03) * 1.5 : 0;
 
+      const flyScale = canvas.height < 500 ? 1.35 : 2.0;
       ctx.save();
       ctx.translate(fly.x + feedingBobX, fly.y + feedingBobY);
       ctx.rotate(fly.facingDir + Math.PI / 2);
-      ctx.scale(2.0, 2.0);
+      ctx.scale(flyScale, flyScale);
 
       // Legs (behind body)
       for (let legIdx = 0; legIdx < 6; legIdx++) {
@@ -733,7 +830,9 @@ export default function FlyCanvas({
 
     return () => {
       cancelAnimationFrame(animId);
+      clearTimeout(orientationTimer);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleOrientationChange);
     };
   }, []);
 

@@ -810,6 +810,19 @@ body,
   100% { transform: rotate(0deg); }
 }
 
+/* Mobile landscape & compact screens: free up full arena for the fly */
+@media (max-width: 960px), (orientation: landscape) and (max-height: 500px) {
+  .left-panel-dock,
+  .right-panel {
+    display: none !important;
+  }
+
+  #left-panel {
+    left: 0;
+    right: 0;
+  }
+}
+
 /* ============================================================
    SCIENTIFIC LOADING SCREEN (SUBTLE & HIGH-TECH)
    ============================================================ */
