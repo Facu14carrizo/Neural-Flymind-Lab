@@ -837,16 +837,42 @@ body,
   100% { transform: rotate(0deg); }
 }
 
-/* Mobile landscape & compact screens: free up full arena for the fly */
+/* Mobile landscape & compact screens: compact side panels so everything is visible with ample fly arena */
 @media (max-width: 960px), (orientation: landscape) and (max-height: 500px) {
   .left-panel-dock,
   .right-panel {
-    display: none !important;
+    width: clamp(150px, 21vw, 200px);
+    top: 32px;
+  }
+
+  .left-panel-dock .rp-header,
+  .right-panel .rp-header {
+    height: 30px;
+    padding: 0 0.5rem;
+    font-size: 0.65rem;
+  }
+
+  .left-panel-dock .right-panel-content,
+  .right-panel .right-panel-content {
+    padding: 0.45rem 0.5rem;
+    gap: 0.5rem;
+  }
+
+  .left-panel-dock canvas,
+  .right-panel canvas {
+    max-width: 100%;
+    height: auto;
+    max-height: 95px;
+  }
+
+  .left-panel-dock .lp-node-chip {
+    font-size: 0.55rem;
+    padding: 1px 4px;
   }
 
   #left-panel {
-    left: 0;
-    right: 0;
+    left: clamp(150px, 21vw, 200px);
+    right: clamp(150px, 21vw, 200px);
   }
 }
 

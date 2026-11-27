@@ -177,7 +177,7 @@ export default function App() {
         </div>
         <div className="rotate-title">Gira tu dispositivo</div>
         <div className="rotate-desc">
-          Para una experiencia de laboratorio bio-computacional óptima, coloca tu pantalla en posición horizontal.
+          Para una experiencia de laboratorio bio-computacional óptima, gira tu pantalla en posición horizontal y toca el botón de Pantalla completa.
         </div>
         <button
           type="button"
