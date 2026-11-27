@@ -1008,11 +1008,14 @@ canvas {
     display: flex;
     flex-direction: column;
     box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    overflow: hidden;
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.3s ease;
+    transition: transform 0.3s ease, visibility 0.3s ease;
 }
 
 .caretaker-sidebar.sidebar-open {
+    visibility: visible;
     transform: translateX(0);
 }
 

@@ -76,6 +76,24 @@ export default function App() {
     caretakerBridge.updateState(stateData);
   };
 
+  const handleEnterFullscreen = async () => {
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+        }
+      }
+      if (window.screen?.orientation?.lock) {
+        await window.screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch {
+      // Ignore if browser restricts fullscreen or orientation lock
+    }
+  };
+
   return (
     <div className="flybrain-app">
       <Toolbar
@@ -161,6 +179,16 @@ export default function App() {
         <div className="rotate-desc">
           Para una experiencia de laboratorio bio-computacional óptima, coloca tu pantalla en posición horizontal.
         </div>
+        <button
+          type="button"
+          className="rotate-fullscreen-btn"
+          onClick={handleEnterFullscreen}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+          </svg>
+          <span>Pantalla completa</span>
+        </button>
       </div>
     </div>
   );
